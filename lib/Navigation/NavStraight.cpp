@@ -143,7 +143,8 @@ void RobotNav::updatePIDLoop() {
     long curR = getRightEncoder();
     long distL = labs(curL - stepStartL);
     long distR = labs(curR - stepStartR);
-    long distTraveled = (distUseMax ? max(distL, distR) : (distL + distR) / 2) + stepCarry;  // stepCarry: quãng vượt của ô trước khi chạy liên tục
+    bool encDropout = (distL > 400 && distR < distL / 4) || (distR > 400 && distL < distR / 4);
+    long distTraveled = ((distUseMax || encDropout) ? max(distL, distR) : (distL + distR) / 2) + stepCarry;  // stepCarry: quãng vượt của ô trước khi chạy liên tục
     stepTraveledPulses = distTraveled;
 
     // Đếm mẫu vách hông trong cửa sổ của ô cuối (-3 = ngoài tầm = thông; -1/-2 = lỗi, bỏ qua)
@@ -172,15 +173,14 @@ void RobotNav::updatePIDLoop() {
       else if ((_rawF >= 0 || _rawF == -3) && frontFarN < 255) frontFarN++;
     }
 
-    // Phanh khẩn như các mode khác (xem "Phanh dừng an toàn" ở trên): dF = VL53 trước đã lọc, <= frontEmergencyMm thì hãm + dừng
+    // Phanh khẩn theo dF đã lọc (tránh 1 mẫu nhiễu đơn lẻ làm phanh khẩn giữa ô)
     if (frontGuard && frontReady) {
       uint16_t dFe = (uint16_t)smoothDF;
-      bool rawNear = (_rawF > 20 && _rawF <= (int16_t)frontEmergencyMm);
-      if (rawNear || (dFe > 20 && dFe <= (uint16_t)frontEmergencyMm)) {
+      if (dFe > 20 && dFe <= (uint16_t)frontEmergencyMm) {
         frontEmergency = true;
         brakeMotors();
         stopPID();
-        Serial.println(">> [PID] PHANH DUNG: GAP VAC TUONG TRUOC (" + String(rawNear ? _rawF : dFe) + " mm)");
+        Serial.println(">> [PID] PHANH DUNG: GAP VAC TUONG TRUOC (" + String(dFe) + " mm)");
         return;
       }
     }
@@ -290,8 +290,8 @@ void RobotNav::updatePIDLoop() {
     wallErr = 0.0f;
     wallCorr = 0.0f;
     if (hold.wallEnable) {
-      bool okL = leftReady && _wFiltL > 20.0f && _wFiltL < hold.wallValidMax;
-      bool okR = rightReady && _wFiltR > 20.0f && _wFiltR < hold.wallValidMax;
+      bool okL = leftReady && _wFiltL > 20.0f && _wFiltL < hold.wallValidMax && (_rawL <= 20 || fabsf((float)_rawL - _wFiltL) <= 30.0f);
+      bool okR = rightReady && _wFiltR > 20.0f && _wFiltR < hold.wallValidMax && (_rawR <= 20 || fabsf((float)_rawR - _wFiltR) <= 30.0f);
       float eL = _wFiltL - hold.wallBaseL;
       float eR = _wFiltR - hold.wallBaseR;
       if (okL && okR) wallErr = 0.5f * (eL - eR);
@@ -303,21 +303,24 @@ void RobotNav::updatePIDLoop() {
     // Wall -> DỊCH HƯỚNG ĐÍCH của gyro (độ) thay vì cộng PWM: gyro không còn chống lại việc lái về giữa ô,
     // xe đi chéo nhẹ vào tâm rồi thẳng lại. Không có gyro / wallYawGain = 0: cộng PWM như cũ.
     float wallYawOff = 0.0f;
-    if (hold.wallEnable && useGyro && hold.wallYawGain > 0.0f) {
-      wallYawOff = constrain(hold.wallYawGain * wallErr, -hold.wallYawMax, hold.wallYawMax);
-      wallCorr = wallYawOff;  // log: độ dịch hướng
-    } else if (hold.wallEnable) {
-      wallCorr = constrain(hold.wallKp * wallErr, -hold.wallMaxCorr, hold.wallMaxCorr);
-      // Không gyro: thêm khâu D theo góc chéo với tường (thay vai trò giữ hướng của gyro), quãng đường tính từ encoder
-      if (!useGyro) {
-        bool okL = leftReady && _wFiltL > 20.0f && _wFiltL < hold.wallValidMax;
-        bool okR = rightReady && _wFiltR > 20.0f && _wFiltR < hold.wallValidMax;
-        float sMm = (float)stepTraveledPulses * cellMm / (float)pulsesPerCell;
-        wallCorr += wallAngleTerm(sMm, wallErr, (okL ? 1 : 0) | (okR ? 2 : 0));
-        wallCorr = constrain(wallCorr, -hold.wallMaxCorr, hold.wallMaxCorr);
+    if (hold.wallEnable) {
+      bool okL = leftReady && _wFiltL > 20.0f && _wFiltL < hold.wallValidMax && (_rawL <= 20 || fabsf((float)_rawL - _wFiltL) <= 30.0f);
+      bool okR = rightReady && _wFiltR > 20.0f && _wFiltR < hold.wallValidMax && (_rawR <= 20 || fabsf((float)_rawR - _wFiltR) <= 30.0f);
+      float sMm = (float)stepTraveledPulses * cellMm / (float)pulsesPerCell;
+      float angTerm = wallAngleTerm(sMm, wallErr, (okL ? 1 : 0) | (okR ? 2 : 0));
+      if (useGyro && hold.wallYawGain > 0.0f) {
+        wallYawOff = constrain(hold.wallYawGain * wallErr, -hold.wallYawMax, hold.wallYawMax);
+        wallCorr = wallYawOff;  // log: độ dịch hướng
+      } else {
+        wallCorr = constrain(hold.wallKp * wallErr, -hold.wallMaxCorr, hold.wallMaxCorr);
+        // Không gyro: thêm khâu D theo góc chéo với tường (thay vai trò giữ hướng của gyro), quãng đường tính từ encoder
+        if (!useGyro) {
+          wallCorr += angTerm;
+          wallCorr = constrain(wallCorr, -hold.wallMaxCorr, hold.wallMaxCorr);
+        }
+        pidOut += wallCorr;
+        if (!useGyro && mpuReady) pidOut -= constrain(WALL_GYRO_DAMP * turnLeftYawSign * mpu6050.getGyroRate(), -WALL_GYRO_DAMP_MAX, WALL_GYRO_DAMP_MAX);   // hãm xoay bằng gyro
       }
-      pidOut += wallCorr;
-      if (!useGyro && mpuReady) pidOut -= constrain(WALL_GYRO_DAMP * turnLeftYawSign * mpu6050.getGyroRate(), -WALL_GYRO_DAMP_MAX, WALL_GYRO_DAMP_MAX);   // hãm xoay bằng gyro
       // Khi PID tường đã đưa xe về giữa (|wallErr| <= 5 mm) và đi song song tường (|góc chéo| <= 2.5°):
       // reset yaw MPU = 0° làm hướng chuẩn mới để các lần quay sau không bị cộng dồn độ trôi
       if (mpuReady && !_wallYawResetDone && _wHistN >= 6 && fabsf(wallErr) <= 5.0f &&
@@ -360,7 +363,8 @@ void RobotNav::updatePIDLoop() {
     float t = (millis() - _rampT0) / (float)accelRampMs;
     if (t < 1.0f) activeBaseSpeed = (int)lroundf(_rampFrom + (baseForwardSpeed - _rampFrom) * t);
   }
-  if (stepCellActive && !stepNoStop && stepTraveledPulses >= (long)(0.70f * stepTargetPulses)) {
+  long decelPulses = (baseForwardSpeed >= 170) ? (long)(0.45f * pulsesPerCell) : (long)(0.30f * pulsesPerCell);
+  if (stepCellActive && !stepNoStop && stepTraveledPulses >= max(0L, stepTargetPulses - decelPulses)) {
     activeBaseSpeed = 46;
   }
 

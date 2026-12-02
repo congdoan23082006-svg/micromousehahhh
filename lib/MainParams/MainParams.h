@@ -59,9 +59,9 @@
 
 #define MOTOR_TRIM_LEFT         -20.0f    // % bù bánh trái. Tăng: bánh trái mạnh hơn. Âm: yếu đi
 #define MOTOR_TRIM_RIGHT        0.0f      // % bù bánh phải. Tăng: bánh phải mạnh hơn. Âm: yếu đi
-#define FORWARD_PWM             140       // PWM chạy thẳng khi dò đường (đủ chậm để VL53 trước/hông lấy đủ mẫu & phanh kịp). 0: dùng giá trị lưu trong xe (lệnh SET_FSPD)
+#define FORWARD_PWM             145       // PWM chạy thẳng khi dò đường (đủ chậm để VL53 trước/hông lấy đủ mẫu & phanh kịp). 0: dùng giá trị lưu trong xe (lệnh SET_FSPD)
 #define MAP_SPEED_TURN_COST     1.0f      // Speedrun (SEQ_MODE 1): mỗi lần quay 90 độ tốn ngang chừng này ô (quay đầu x2). Tăng: ưu tiên đường ít rẽ. 0: chỉ tính số ô
-#define MAP_SPEEDRUN_PWM        230       // PWM chạy thẳng lúc speedrun (SEQ_MODE 1). 0: giữ FORWARD_PWM
+#define MAP_SPEEDRUN_PWM        175       // PWM chạy thẳng lúc speedrun (SEQ_MODE 1). 0: giữ FORWARD_PWM
 #define ACCEL_START_PWM         110.0f    // PWM lúc xuất phát từ đứng yên (đủ để xe lăn, không bốc đầu)
 #define ACCEL_RAMP_MS           200       // ms: tăng dần từ ACCEL_START_PWM lên tốc độ chạy thẳng. Vẫn bốc đầu thì tăng. 0: tắt
 
@@ -94,7 +94,7 @@
 // Giới hạn hiệu chỉnh yawMaxCorr = 20 PWM nằm trong lib/Navigation/RobotNav.h.
 
 #define HOLD_YAW_KP             2.0f      // Tăng: sửa lệch hướng mạnh hơn, quá cao thì ngoằn ngoèo. 0: tắt
-#define HOLD_YAW_KI             1.5f      // Khâu I: xe vẫn trôi dần 1 bên khi chạy lâu thì tăng, lắc qua lại thì giảm. 0: tắt
+#define HOLD_YAW_KI             1.0f      // Khâu I: xe vẫn trôi dần 1 bên khi chạy lâu thì tăng, lắc qua lại thì giảm. 0: tắt
 
 // ============================================================================
 // 06. BÁM TƯỜNG HÔNG (sửa lệch ngang theo VL53 trái/phải)
@@ -107,9 +107,9 @@
 #define WALL_CALIB_MS           800       // ms: lúc bắt đầu chạy, đứng yên đo VL53 hông ở ô xuất phát làm mốc WALL_BASE_L/R (xe phải đặt GIỮA ô). 0 = tắt, dùng số cố định
 #define WALL_CALIB_MAX_DEV      30.0f     // mm: mẫu lệch quá chừng này so với WALL_BASE_* thì bỏ (không có tường / đặt lệch)
 #define WALL_VALID_MAX          195.0f    // mm: đọc xa hơn mức này = hở tường / nhìn sang ô kế tiếp -> bỏ qua bên đó
-#define WALL_YAW_GAIN           0.0f      // độ dịch hướng gyro cho mỗi mm lệch (10mm -> 1.5 độ). Về giữa chậm thì tăng, lắc thì giảm. 0: dùng WALL_KP
-#define WALL_YAW_MAX            5.0f      // độ: dịch hướng tối đa
-#define STRAIGHT_USE_GYRO       0         // 1: đi thẳng giữ hướng bằng gyro (HOLD_YAW_KP/KI). 0: đi thẳng CHỈ bằng encoder + tường (WALL_KP + WALL_KD), gyro chỉ dùng khi quay/cua
+#define WALL_YAW_GAIN           0.25f     // độ dịch hướng gyro cho mỗi mm lệch (10mm -> 2.5 độ). Về giữa chậm thì tăng, lắc thì giảm. 0: dùng WALL_KP
+#define WALL_YAW_MAX            8.0f      // độ: dịch hướng tối đa
+#define STRAIGHT_USE_GYRO       1         // 1: đi thẳng giữ hướng bằng gyro (HOLD_YAW_KP/KI). 0: đi thẳng CHỈ bằng encoder + tường (WALL_KP + WALL_KD), gyro chỉ dùng khi quay/cua
 #define WALL_KD                 2.0f      // PWM mỗi độ xe chéo so với tường (ước từ sai lệch tường đổi theo quãng đường, ~50 mm). Dùng khi STRAIGHT_USE_GYRO = 0. Lắc qua lại: tăng; phản ứng chậm/ì: giảm
 #define WALL_GYRO_DAMP          0.15f     // PWM trên mỗi độ/s xe đang xoay: hãm xoay khi đi thẳng bám tường (không gyro giữ hướng). Log: kéo tường 30 PWM làm xe xoay 140 độ/s lao vào tường. Còn xoay mạnh: tăng; ì, về giữa chậm: giảm
 #define WALL_GYRO_DAMP_MAX      25.0f     // PWM: giới hạn phần hãm xoay
@@ -147,10 +147,10 @@
 
 // b) Căn lại khi đứng yên
 #define MAP_ALIGN_FRONT         1         // 1: có tường trước thì căn tới FRONT_ALIGN_MM rồi mới quay. 0: tắt
-#define FRONT_ALIGN_SKIP        18.0f     // mm: lệch ít hơn mức này thì KHÔNG căn. Xe vẫn căn nhiều quá thì tăng
-#define FRONT_ALIGN_TOL         6.0f     // mm: khi đang căn, vào được trong khoảng này là dừng
+#define FRONT_ALIGN_SKIP        25.0f     // mm: lệch ít hơn mức này thì KHÔNG căn. Xe vẫn căn nhiều quá thì tăng
+#define FRONT_ALIGN_TOL         8.0f      // mm: khi đang căn, vào được trong khoảng này là dừng
 #define FRONT_ALIGN_MIN_PWM     40.0f     // PWM khởi đầu khi căn; đứng im thì tự tăng dần tới 55 (gán trong App.cpp)
-#define FRONT_ALIGN_KP          0.2f      // PWM/mm. Tăng: căn nhanh hơn, quá cao thì tiến lùi qua lại
+#define FRONT_ALIGN_KP          0.4f      // PWM/mm. Tăng: căn nhanh hơn, quá cao thì tiến lùi qua lại
 
 // ============================================================================
 // 09. TƯỜNG SAU: LÙI KỊCH TƯỜNG, CALIB/RESET GYRO, TIẾN VỀ TÂM Ô
@@ -158,13 +158,13 @@
 // Gyro chỉ calib ở lần lùi đầu tiên sau khi bật nguồn; các lần sau chỉ đặt yaw = 0.
 
 #define MAP_CALIB_BACK          1         // 1: biết chắc sau lưng có tường thì lùi kịch tường calib. 0: tắt
-#define SPEED_CALIB_ERR_DEG     8.0f      // Mode 7-10: sau quay/cua, hướng MPU lệch hướng chuẩn > chừng này độ (và sau lưng có tường) mới lùi calib. Quay/cua đúng thì đi luôn
+#define SPEED_CALIB_ERR_DEG     4.0f      // Mode 7-10 / Speedrun: sau quay/cua, hướng MPU lệch hướng chuẩn > chừng này độ (và sau lưng có tường) mới lùi calib. Quay/cua đúng thì đi luôn
 #define SPEED_CALIB_MIN_TURNS   0         // Mode cua (2,5,7,9,11) + 8/10: lệch > SPEED_CALIB_ERR_DEG chỉ lùi calib khi đã quay/cua >= chừng này lần từ lần calib trước
 #define SPEED_CALIB_FORCE_DEG   8.0f      // lệch > chừng này độ thì lùi calib NGAY (không cần đủ số lần rẽ), miễn sau lưng có tường
 #define CALIB_REV_PWM           70        // PWM khi lùi sát vách. Tăng: chạm vách mạnh hơn
-#define CALIB_REV_MS            1200       // ms: thời gian lùi tối đa (dừng sớm khi encoder đứng yên = đã chạm vách)
+#define CALIB_REV_MS            800        // ms: thời gian lùi tối đa (dừng sớm khi encoder đứng yên = đã chạm vách)
 #define CALIB_RESTART_PWM       45.0f     // PWM lúc xuất phát lại ngay sau khi lùi kịch tường calib (mode 7-11). Xe vẫn vọt: giảm; không lăn nổi: tăng
-#define CALIB_RESTART_RAMP_MS   1500       // ms: tăng dần từ CALIB_RESTART_PWM lên tốc độ chạy thẳng sau khi lùi calib (bình thường ACCEL_RAMP_MS)
+#define CALIB_RESTART_RAMP_MS   500        // ms: tăng dần từ CALIB_RESTART_PWM lên tốc độ chạy thẳng sau khi lùi calib (bình thường ACCEL_RAMP_MS)
 #define CALIB_RESTART_NO_WALL_MM 60.0f    // mm: sau khi lùi calib, chừng này mm đầu KHÔNG bám tường (xe đã vuông góc tường sau, đi thẳng theo encoder)
 #define CALIB_FWD_PULSES        1200      // xung: tiến từ vách tới tâm ô (không tính vào ô kế tiếp)
 
@@ -182,7 +182,7 @@
 
 #include "SlalomParams.h"
 
-#define FRONT_EMERGENCY_MM      90.0f     // mm: VL53 trước (đã lọc) <= mức này thì phanh khẩn dừng chạy, tránh đâm tường
+#define FRONT_EMERGENCY_MM      75.0f     // mm: VL53 trước (đã lọc) <= mức này thì phanh khẩn dừng chạy, tránh đâm tường (để < FRONT_ALIGN_MM 100mm ít nhất 25mm)
 
 // ============================================================================
 // 12. BẢN ĐỒ & ĐÍCH (chế độ 8, 10, 11)
