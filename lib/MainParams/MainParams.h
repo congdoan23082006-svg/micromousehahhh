@@ -59,11 +59,11 @@
 
 #define MOTOR_TRIM_LEFT         -20.0f    // % bù bánh trái. Tăng: bánh trái mạnh hơn. Âm: yếu đi
 #define MOTOR_TRIM_RIGHT        0.0f      // % bù bánh phải. Tăng: bánh phải mạnh hơn. Âm: yếu đi
-#define FORWARD_PWM             145       // PWM chạy thẳng khi dò đường (đủ chậm để VL53 trước/hông lấy đủ mẫu & phanh kịp). 0: dùng giá trị lưu trong xe (lệnh SET_FSPD)
+#define FORWARD_PWM             150       // PWM chạy thẳng khi dò đường (đủ chậm để VL53 trước/hông lấy đủ mẫu & phanh kịp). 0: dùng giá trị lưu trong xe (lệnh SET_FSPD)
 #define MAP_SPEED_TURN_COST     1.0f      // Speedrun (SEQ_MODE 1): mỗi lần quay 90 độ tốn ngang chừng này ô (quay đầu x2). Tăng: ưu tiên đường ít rẽ. 0: chỉ tính số ô
 #define MAP_SPEEDRUN_PWM        175       // PWM chạy thẳng lúc speedrun (SEQ_MODE 1). 0: giữ FORWARD_PWM
 #define ACCEL_START_PWM         110.0f    // PWM lúc xuất phát từ đứng yên (đủ để xe lăn, không bốc đầu)
-#define ACCEL_RAMP_MS           200       // ms: tăng dần từ ACCEL_START_PWM lên tốc độ chạy thẳng. Vẫn bốc đầu thì tăng. 0: tắt
+#define ACCEL_RAMP_MS           170       // ms: tăng dần từ ACCEL_START_PWM lên tốc độ chạy thẳng. Vẫn bốc đầu thì tăng. 0: tắt
 
 // ============================================================================
 // 03. QUÃNG ĐƯỜNG 1 Ô & PHANH
@@ -147,10 +147,10 @@
 
 // b) Căn lại khi đứng yên
 #define MAP_ALIGN_FRONT         1         // 1: có tường trước thì căn tới FRONT_ALIGN_MM rồi mới quay. 0: tắt
-#define FRONT_ALIGN_SKIP        25.0f     // mm: lệch ít hơn mức này thì KHÔNG căn. Xe vẫn căn nhiều quá thì tăng
-#define FRONT_ALIGN_TOL         8.0f      // mm: khi đang căn, vào được trong khoảng này là dừng
-#define FRONT_ALIGN_MIN_PWM     40.0f     // PWM khởi đầu khi căn; đứng im thì tự tăng dần tới 55 (gán trong App.cpp)
-#define FRONT_ALIGN_KP          0.4f      // PWM/mm. Tăng: căn nhanh hơn, quá cao thì tiến lùi qua lại
+#define FRONT_ALIGN_SKIP        15.0f     // mm: lệch ít hơn mức này thì KHÔNG căn. Xe vẫn căn nhiều quá thì tăng
+#define FRONT_ALIGN_TOL         6.0f      // mm: khi đang căn, vào được trong khoảng này là dừng (êm, không nhích qua lại)
+#define FRONT_ALIGN_MIN_PWM     56.0f     // PWM khởi đầu khi căn (đủ thắng ma sát mà không vọt lố qua vùng ±6mm)
+#define FRONT_ALIGN_KP          0.55f     // PWM/mm. Tăng: căn nhanh hơn, quá cao thì tiến lùi qua lại
 
 // ============================================================================
 // 09. TƯỜNG SAU: LÙI KỊCH TƯỜNG, CALIB/RESET GYRO, TIẾN VỀ TÂM Ô
@@ -171,11 +171,11 @@
 // ============================================================================
 // 10. QUAY TẠI CHỖ (gyro MPU6050)
 // ============================================================================
-#define TURN_MAX_PWM            105.0f    // PWM lớn nhất khi quay
+#define TURN_MAX_PWM            115.0f    // PWM lớn nhất khi quay (êm, ít trượt bánh, giữ chuẩn góc)
 #define TURN_MIN_PWM            50.0f     // PWM nhỏ nhất khi gần target (đủ thắng ma sát)
-#define TURN_DECEL_ZONE         35.0f     // độ: giảm tốc tuyến tính trong ngần này độ cuối
-#define TURN_TOLERANCE          1.5f      // độ: dừng khi sai số yaw <= giá trị này
-#define TURN_BRAKE_LEAD         0.05f     // s: phanh sớm = tốc độ quay (độ/s) * giá trị này. Vẫn quay quá thì tăng, quay thiếu thì giảm
+#define TURN_DECEL_ZONE         40.0f     // độ: giảm tốc tuyến tính trong ngần này độ cuối
+#define TURN_TOLERANCE          1.2f      // độ: dừng khi sai số yaw <= giá trị này (chuẩn hơn)
+#define TURN_BRAKE_LEAD         0.052f    // s: phanh sớm = tốc độ quay (độ/s) * giá trị này. Vẫn quay quá thì tăng, quay thiếu thì giảm
 #define TURN_LEFT_YAW_SIGN      -1.0f     // Dấu thay đổi yaw khi quay TRÁI (lệch phải => yaw tăng => quay trái làm yaw giảm: -1). Quay sai chiều thì đổi +1
 #define TURN_ANGLE              90.0f     // Chế độ 0: góc quay (độ), 90 hoặc 180
 #define TURN_RIGHT              1         // Chế độ 0: 1 = quay PHẢI, 0 = quay TRÁI
@@ -215,6 +215,8 @@
 #define NAV_START_SIDES_WALL    1         // Ô xuất phát: 1 = coi như có tường trái/phải; 0 = không biết
 #define FF_CONTINUOUS           1         // Flood-fill: 1 = gộp các ô thẳng đã biết vách thành 1 lần chạy; 0 = dừng từng ô
 #define FF_MAX_RUN              16        // Flood-fill: số ô tối đa gộp trong 1 lần chạy liên tục
+#define EXPLORE_NONSTOP_TURN    0         // 1: cua lăn tròn 90° không dừng; 0: quay tại chỗ 90° như cũ
+#define EXPLORE_NO_ALIGN        0         // 1: khi dò đường bỏ hẳn căn tường trước & bỏ lùi calib tường sau; 0: có căn nhanh & chuẩn
 
 // ============================================================================
 // 14. TEST RIÊNG 2 ĐỘNG CƠ (open-loop, tắt PID)

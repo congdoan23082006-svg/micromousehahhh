@@ -249,6 +249,7 @@ public:
   float _turnHeading = 0.0f;
   bool _turnHeadingValid = false;
   bool turnLeft90Test(float angle = 90.0f);
+  bool rollingTurn(bool left);   // cua lăn tròn 90° liên tục không dừng (dùng gyro MPU6050)
   void printTurnLog();
   uint16_t seqCellPulses = 4200; // xung/ô cho sequence test (giá trị tạm, chưa calib)
 

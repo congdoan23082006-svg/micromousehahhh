@@ -21,19 +21,19 @@
 // khongDung = true: hết quãng đường giữ nguyên tốc độ để chạy tiếp ô sau liền mạch.
 inline void diThang(int soO = 1, bool khongDung = false) {
   robotNav.driveCells(soO, khongDung);
-  if (!khongDung) robotNav.settle(50);  // chờ xe đứng hẳn
+  if (!khongDung) robotNav.settle(20);  // chờ xe đứng hẳn
 }
 
 // ----- QUAY TẠI CHỖ (gyro MPU6050) -----
 // Trả về true nếu quay tới đúng góc, false nếu timeout 6s / chưa có MPU.
 inline bool quayTrai(float goc = 90.0f) {
   bool ok = robotNav.turnLeft90Test(goc);
-  robotNav.settle(40);
+  robotNav.settle(25);
   return ok;
 }
 inline bool quayPhai(float goc = 90.0f) {
   bool ok = robotNav.turnLeft90Test(-goc);
-  robotNav.settle(40);
+  robotNav.settle(25);
   return ok;
 }
 inline bool quayDau() { return quayTrai(180.0f); }

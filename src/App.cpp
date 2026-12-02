@@ -82,7 +82,7 @@ void applyParams() {
     n.frontStopMinMoveMm = FRONT_STOP_MIN_MOVE_MM;
     n.frontAlignTol = FRONT_ALIGN_TOL;
     n.frontAlignSkip = FRONT_ALIGN_SKIP;
-    n.frontAlignMaxPwm = 55.0f;
+    n.frontAlignMaxPwm = 78.0f;
     n.frontAlignMaxMs = 800;
     n.frontAlignKp = FRONT_ALIGN_KP;
     n.frontAlignMinPwm = FRONT_ALIGN_MIN_PWM;

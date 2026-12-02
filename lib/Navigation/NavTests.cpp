@@ -167,7 +167,7 @@ void RobotNav::senseWallsSafe(WallState &l, WallState &f, WallState &r) {
   uint8_t nL = 0, nF = 0, nR = 0;
   unsigned long lastL = _tL, lastF = _tF, lastR = _tR;
   unsigned long t0 = millis();
-  while (millis() - t0 < 250) {
+  while (millis() - t0 < 250 && (nF < 4 || nL < 4 || nR < 4)) {
     updateSensors();
     if (mpuReady) mpu6050.update();
     // Chỉ lấy mẫu mới thật sự (mốc thời gian đổi); -1 = init lỗi, -2 = timeout không bao giờ được thêm vào

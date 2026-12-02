@@ -77,10 +77,10 @@ bool RobotNav::turnLeft90Test(float angle) {
       analogWrite(M1_IN1, 255); analogWrite(M1_IN2, 255);
       analogWrite(M2_IN1, 255); analogWrite(M2_IN2, 255);
       unsigned long s = millis();
-      while (millis() - s < 60) { mpu6050.update(); delay(1); }
+      while (millis() - s < 50) { mpu6050.update(); delay(1); }
       stopMotors();
       s = millis();
-      while (millis() - s < 80) { mpu6050.update(); delay(1); }
+      while (millis() - s < 60) { mpu6050.update(); delay(1); }
       yaw = mpu6050.getYaw();
       err = target - yaw;
       prevYaw = yaw;
@@ -117,6 +117,53 @@ bool RobotNav::turnLeft90Test(float angle) {
     float yaw = mpu6050.getYaw();
     _turnLog[_turnLogN++] = {(uint32_t)millis(), yaw, wrap180(target), target - yaw, 0, 0};
   }
+  return done;
+}
+
+// Cua lăn tròn 90° khi đang chạy (không dừng hẳn): bánh ngoài giữ tốc độ ~150, bánh trong hãm nhẹ ~38,
+// gần hết góc thì hoà về ~125 để nối thẳng sang ô kế tiếp mượt mà theo phản hồi gyro MPU6050.
+bool RobotNav::rollingTurn(bool left) {
+  if (!mpuReady) return false;
+  _carryValid = false;
+  stepCarry = 0;
+  pidRunActive = false;
+  stepCellActive = false;
+  mpu6050.setAutoBias(false);
+  mpu6050.update();
+  float angle = left ? 90.0f : -90.0f;
+  float base = mpu6050.getYaw();
+  if (_turnHeadingValid && fabsf(_turnHeading - base) < 20.0f) base = _turnHeading;
+  float target = base + turnLeftYawSign * angle;
+  _absHeading += turnLeftYawSign * angle;
+  _turnHeading = target;
+  _turnHeadingValid = true;
+
+  unsigned long t0 = millis();
+  bool done = false;
+  while (!done && !i2cFault && millis() - t0 < 2500) {
+    updateSensors();
+    mpu6050.update();
+    if (mpu6050.readFails() >= 50) { enterI2CFault("MPU6050 khong tra loi"); break; }
+    float yaw = mpu6050.getYaw();
+    float signedErr = (target - yaw) * turnLeftYawSign;
+    float rem = left ? signedErr : -signedErr;  // từ +90° giảm về 0°
+    if (rem <= 3.5f) { done = true; break; }
+
+    float outerPwm = 150.0f;
+    float innerPwm = 38.0f;
+    if (rem < 22.0f) {
+      float k = constrain(rem / 22.0f, 0.0f, 1.0f);
+      outerPwm = 125.0f + k * (150.0f - 125.0f);
+      innerPwm = 125.0f - k * (125.0f - 38.0f);
+    }
+    int pL = constrain((int)lroundf((left ? innerPwm : outerPwm) * motorScaleL), 0, 255);
+    int pR = constrain((int)lroundf((left ? outerPwm : innerPwm) * motorScaleR), 0, 255);
+    analogWrite(M1_IN1, pL); analogWrite(M1_IN2, 0);
+    analogWrite(M2_IN1, pR); analogWrite(M2_IN2, 0);
+    delay(2);
+  }
+  currentLeftSpeed = 125;
+  currentRightSpeed = 125;
   return done;
 }
 
@@ -245,7 +292,7 @@ bool RobotNav::alignFrontWall() {
     if (fabsf(e) <= frontAlignTol) {
       stopMotors();
       if (okSince == 0) okSince = millis();
-      if (millis() - okSince > 100) { ok = true; break; }  // đứng yên trong dung sai 100ms
+      if (millis() - okSince > 40) { ok = true; break; }  // đứng yên trong dung sai 40ms
       delay(2);
       continue;
     }

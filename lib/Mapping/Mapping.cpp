@@ -187,10 +187,14 @@ int MazeMapper::runStraight(int maxRun) {
     setWall(x, y, h, false, true);  // sắp đi qua: chắc chắn thông
     int nx = x + DX[h], ny = y + DY[h];
     robotNav.startCells(1, true);
-    long decideAt = (long)(decideFrac * robotNav.pulsesPerCell);
+    long turnAdv = (long)(0.38f * robotNav.pulsesPerCell);
+    long decideAt = EXPLORE_NONSTOP_TURN
+                        ? max((long)(0.15f * robotNav.pulsesPerCell), robotNav.stepTargetPulses - turnAdv)
+                        : (long)(decideFrac * robotNav.pulsesPerCell);
     bool decided = false;
+    int turnDir = -1;
     keepGoing = false;
-    // Ghi vách ô nx,ny + chọn chạy tiếp/dừng. moving = false: xe đã dừng trước decideAt (dừng theo tường trước / timeout)
+    // Ghi vách ô nx,ny + chọn chạy tiếp/cua liền mạch/dừng. moving = false: xe đã dừng trước decideAt
     auto decide = [&](bool moving) {
       decided = true;
       WallState sl = robotNav.movingSideWall(true), sr = robotNav.movingSideWall(false);
@@ -198,22 +202,47 @@ int MazeMapper::runStraight(int maxRun) {
       if (sl != WS_UNKNOWN) senseWall(nx, ny, (h + 3) % 4, sl == WS_WALL, sl == WS_OPEN);
       if (sr != WS_UNKNOWN) senseWall(nx, ny, (h + 1) % 4, sr == WS_WALL, sr == WS_OPEN);
       if (fw != WS_UNKNOWN) senseWall(nx, ny, h, fw == WS_WALL, false);  // đứng yên đọc lại sẽ ghi đè
-      if (moving && !inTarget(nx, ny) && fw == WS_OPEN && run + 1 < maxRun) {
+      if (moving && !inTarget(nx, ny) && run + 1 < maxRun) {
         maze.floodfill_update(tX, tY, false, false, tS);
-        keepGoing = (chooseDir(nx, ny, h) == h);
+        int best = chooseDir(nx, ny, h);
+        int rel = (best >= 0) ? (best - h + 4) % 4 : -1;
+        if (best == h && fw == WS_OPEN) {
+          keepGoing = true;
+        } else if (EXPLORE_NONSTOP_TURN && (rel == 1 || rel == 3) && isKnown(nx, ny, best) && !hasWall(nx, ny, best)) {
+          turnDir = best;
+          keepGoing = true;
+        }
       }
       if (!keepGoing) robotNav.stepNoStop = false;  // giảm tốc bò + phanh ở tâm ô
       snprintf(buf, sizeof(buf), ">> [RUN] O (%d,%d): TRAI=%s(%u/%u) PHAI=%s(%u/%u) TRUOC=%s(%u/%u)%s%s -> %s\n", nx, ny,
                wsName(sl), robotNav.sideNearL, robotNav.sideFarL, wsName(sr), robotNav.sideNearR, robotNav.sideFarR,
                wsName(fw), robotNav.frontNearN, robotNav.frontFarN, robotNav.frontLocked ? " [BAT TUONG]" : "",
                (robotNav.sideEchoL || robotNav.sideEchoR) ? " [BO MAU HONG CHAM TUONG TRUOC]" : "",
-               keepGoing ? "CHAY TIEP" : "DUNG");
+               turnDir >= 0 ? "CUA LIEN MACH" : (keepGoing ? "CHAY TIEP" : "DUNG"));
       log += buf;
     };
     unsigned long t0 = millis();
     while (robotNav.pidRunActive && millis() - t0 < 6000) {
       robotNav.update();
-      if (!decided && robotNav.stepTraveledPulses >= decideAt) decide(true);
+      if (!decided && robotNav.stepTraveledPulses >= decideAt) {
+        decide(true);
+        if (turnDir >= 0) break;
+      }
+    }
+    if (turnDir >= 0) {
+      int relTurn = (turnDir - h + 4) % 4;
+      bool turnOk = robotNav.rollingTurn(relTurn == 3);
+      x = nx; y = ny;
+      maze.cell(x, y).run_visited = true;
+      h = turnDir;
+      run++;
+      if (!turnOk) {
+        robotNav.stopPID();
+        keepGoing = false;
+        break;
+      }
+      robotNav.legTrimPulses = turnAdv;  // cua đã tiến 0.38 ô theo hướng mới
+      continue;
     }
     bool timedOut = robotNav.pidRunActive;
     if (robotNav.pidRunActive) robotNav.stopPID();
@@ -243,7 +272,7 @@ int MazeMapper::runStraight(int maxRun) {
   }
   robotNav.stepNoStop = false;
   if (keepGoing) phanh();  // hết maxRun khi đang chạy
-  robotNav.settle(40);
+  robotNav.settle(10);
   Serial.print(log);
   robotNav.navReport += log;
   return run;
@@ -276,9 +305,9 @@ const char *MazeMapper::exploreTo(int tx, int ty, int ts, bool continuous, uint1
     if (robotNav.i2cFault) { endReason = "LOI BUS I2C"; break; }
     if (inTarget(x, y)) { endReason = "TOI DICH"; break; }
 
-    // 0. Chỉ lùi calib ở ngõ cụt (sau quay 180°) hoặc sau mỗi >= 3 lần rẽ mà sau lưng có tường
+    // 0. Chỉ lùi calib ở ngõ cụt (sau quay 180°) hoặc sau mỗi >= 5 lần rẽ mà sau lưng có tường (tắt khi EXPLORE_NO_ALIGN hoặc EXPLORE_NONSTOP_TURN)
     int back = (h + 2) % 4;
-    if (calibBack && wantCalib && isKnown(x, y, back) && hasWall(x, y, back)) {
+    if (!EXPLORE_NO_ALIGN && !EXPLORE_NONSTOP_TURN && calibBack && wantCalib && isKnown(x, y, back) && hasWall(x, y, back)) {
       robotNav.navPrintf(">> [MAP] O (%d,%d): SAU LUNG CO TUONG -> LUI CALIB\n", x, y);
       if (!calibNgoCut()) { endReason = "CALIB LOI"; break; }
       wantCalib = false;
@@ -290,7 +319,7 @@ const char *MazeMapper::exploreTo(int tx, int ty, int ts, bool continuous, uint1
     docTuong(l, f, r);
     if (f == WS_UNKNOWN) { endReason = "VL53 TRUOC KHONG DANG TIN"; break; }
     setWall(x, y, h, f == WS_WALL, true);
-    if (f == WS_WALL && alignFront) canTuongTruoc();  // có tường trước: căn lại đúng tâm ô theo VL53 trước
+    if (!EXPLORE_NO_ALIGN && !EXPLORE_NONSTOP_TURN && f == WS_WALL && alignFront) canTuongTruoc();  // có tường trước: căn lại đúng tâm ô theo VL53 trước
     // Vách hông KHÔNG lấy lúc đứng yên: tia 45° ở tâm ô chiếu đúng vào cột góc giữa 2 ô nên hay đọc sai.
     // Vách hông được lấy trong lúc đi vào ô (xem bước 3).
     if (printMap && Serial) Serial.print(draw());
